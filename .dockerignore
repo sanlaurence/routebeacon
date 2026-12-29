@@ -1,0 +1,19 @@
+# 只有 src/、public/ 与 package.json 会进入镜像（见 Dockerfile）。
+# 排除版本库、依赖、运行时数据、测试、文档与部署/CI 配置，减小构建上下文并避免泄露数据。
+.git
+.gitignore
+.github
+node_modules
+data
+data-*
+test
+docs
+deploy
+coverage
+*.log
+.env
+.env.*
+*.md
+Dockerfile
+docker-compose*.yml
+.dockerignore

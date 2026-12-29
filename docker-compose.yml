@@ -1,0 +1,39 @@
+# RouteBeacon Docker Compose 部署
+# 使用前：cp .env.example .env，然后在 .env 中设置 ADMIN_PASSWORD（建议 20 位以上随机字符）。
+# 默认使用 GHCR 镜像；镜像尚未发布或无法拉取时，可执行 `docker compose build` 本地构建。
+name: routebeacon
+
+services:
+  routebeacon:
+    image: ghcr.io/sanlaurence/routebeacon:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8787:8787"   # 管理控制台（HTTP）
+      - "8080:8080"   # HTTP 代理（普通 HTTP 转发 + CONNECT 隧道）
+      - "1080:1080"   # SOCKS5 代理（TCP CONNECT，无 UDP）
+    environment:
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      # 仅在首次启动、数据库中还没有管理员时用于创建账号；留空时 Compose 会直接报错提示。
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?请先执行 cp .env.example .env 并设置 ADMIN_PASSWORD（建议至少 20 位随机字符）}
+      # 管理台为纯 HTTP；只有在其前面加 HTTPS 反向代理时才改为 true，否则无法登录。
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TZ: Asia/Shanghai
+      DATA_DIR: /app/data
+      # 探测样本与连接明细保留天数；事件始终只保留最新 1000 条。
+      RETENTION_DAYS: ${RETENTION_DAYS:-14}
+    volumes:
+      # 持久化 SQLite 数据（routebeacon.db 及 -wal/-shm）。不要纳入 Git 镜像。
+      # Linux 首次启动前请先创建宿主目录并授权给容器内 node 用户（uid/gid 1000）：
+      #   mkdir -p data && sudo chown -R 1000:1000 data
+      # Docker Desktop（Windows/macOS）通常可直接启动。
+      - ./data:/app/data
+    healthcheck:
+      # 使用 Node 24 内置 fetch 检查 /api/health。若修改了 ADMIN_PORT，请同步修改 URL。
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/health', { signal: AbortSignal.timeout(4000) }).then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3

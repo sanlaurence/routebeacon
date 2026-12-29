@@ -134,6 +134,8 @@ curl --socks5-hostname NAS_IP:1080 https://api.ipify.org
 3. 数据保存在宿主数据集 `/mnt/tank/apps/routebeacon/data`，重新部署/升级应用不会删除它；仍建议升级前备份。
 4. 若新版本启动失败，可回退到之前的镜像标签，并用升级前的备份恢复数据目录。
 
+> **别混淆两类升级：** 在 TrueNAS 上通过 GHCR 镜像部署时，`git pull` 只更新源码目录，并不会更新正在运行的容器；必须在 TrueNAS 应用界面重新拉取/重新部署镜像（或固定使用新版本标签，例如 `ghcr.io/sanlaurence/routebeacon:v0.1.1`）。升级后打开控制台，登录页或顶栏显示 **v0.1.1** 才算生效。若只是本地源码 clone 没更新，请在仓库目录运行 `git switch main`、`git fetch --tags --prune`、`git pull --ff-only origin main`，再用 `git log -1 --oneline` 确认；从固定标签检出（detached HEAD）时 `git pull` 不会跟随 `main`。
+
 ---
 
 ## 8. 备份与恢复

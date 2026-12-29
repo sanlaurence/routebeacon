@@ -2,10 +2,11 @@
 
 [![CI](https://github.com/sanlaurence/routebeacon/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sanlaurence/routebeacon/actions/workflows/ci.yml)
 [![Docker image](https://github.com/sanlaurence/routebeacon/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/sanlaurence/routebeacon/actions/workflows/docker.yml)
+[![GitHub Release](https://img.shields.io/github/v/release/sanlaurence/routebeacon)](https://github.com/sanlaurence/routebeacon/releases)
 
 **自托管的出口路由管理 + HTTP/SOCKS5 代理网关。** 一个 Node.js 24 单进程服务，零 npm 依赖；自带 Web 控制台，帮你把多个上游代理（HTTP / SOCKS5）统一成一个可靠的本地出口，并看清流量走了哪条路。
 
-> 当前版本：**v0.1.1**（参见 [CHANGELOG.md](CHANGELOG.md)）。仓库地址 [github.com/sanlaurence/routebeacon](https://github.com/sanlaurence/routebeacon)，公开镜像 `ghcr.io/sanlaurence/routebeacon:latest` 已由 GitHub Actions 构建发布（`linux/amd64`、`linux/arm64`）。
+> 当前版本：**v0.1.1**（[Release 说明](https://github.com/sanlaurence/routebeacon/releases/tag/v0.1.1) · [CHANGELOG.md](CHANGELOG.md)）。仓库地址 [github.com/sanlaurence/routebeacon](https://github.com/sanlaurence/routebeacon)，公开镜像 `ghcr.io/sanlaurence/routebeacon:latest` 已由 GitHub Actions 构建发布（`linux/amd64`、`linux/arm64`）。
 
 ---
 
@@ -272,6 +273,8 @@ set HTTPS_PROXY=http://127.0.0.1:8080
 - 推送 `v*` 标签（如 `v0.1.1`）：`:latest`、版本标签（`v0.1.1`）、`0.1.1` 与 `:sha-<短提交>`；
 - 不会因 PR 触发，也不会推送镜像。
 
+推送 `v*` 标签时，[`.github/workflows/release.yml`](.github/workflows/release.yml) 还会自动创建对应的 GitHub Release（若该版本 Release 已存在则跳过）。正式发布版本可在 [Releases](https://github.com/sanlaurence/routebeacon/releases) 页面查看和下载源码；当前最新正式版本为 [v0.1.1](https://github.com/sanlaurence/routebeacon/releases/tag/v0.1.1)。
+
 **当前发布状态（2026-12-29）：** v0.1.1 的 [CI（main）](https://github.com/sanlaurence/routebeacon/actions/runs/52541081529)、[CI（v0.1.1）](https://github.com/sanlaurence/routebeacon/actions/runs/52541092473)、[Docker image（main）](https://github.com/sanlaurence/routebeacon/actions/runs/52541081582) 与 [Docker image（v0.1.1）](https://github.com/sanlaurence/routebeacon/actions/runs/52541092355) 均已成功；公开 GHCR 包中已有 `v0.1.1`、`0.1.1`、`latest`、`sha-027645b` 以及旧版本 `sha-*` 标签，并通过匿名 registry token 验证可读取 OCI index（`linux/amd64`、`linux/arm64`）。
 
 已在 Windows Docker Desktop 上实际匿名拉取并运行 `v0.1.1`（`org.opencontainers.image.revision=027645b`）：容器状态为 `healthy`，`/api/health` 与登录后的快照均返回 `version: 0.1.1`，控制台登录页包含版本徽标，HTTP 与 SOCKS5 代理访问 `generate_204` 均返回 `204`。历史 v0.1.0 容器还验证过重启后凭据与连接统计持久化。`linux/arm64` 镜像已由 CI 构建成功，但尚未在 arm64 实机运行；**TrueNAS SCALE 27.0.0 实机部署仍待验证**。
@@ -300,6 +303,16 @@ docker compose pull && docker compose up -d
 - 启动后访问 `http://127.0.0.1:8787`；其他设备用 `http://NAS_IP:8787`。代理端口为宿主机 `8080`、`1080`。
 - 检查状态：`docker compose ps`（应显示 healthy）、`curl http://127.0.0.1:8787/api/health`、`docker compose logs -f routebeacon`（首次启动生成随机密码时只在此日志里出现一次）。
 - **`.env` 中的管理员密码只在首次初始化数据库时生效**；首次登录后请立即在控制台改密，之后可以把 `.env` 里的密码改成不含真实秘密的占位值（不会影响已有账号）。升级/重建容器不会重置已有账号。
+- **升级正在运行的容器要拉取新镜像并重建应用，`git pull` 只更新源码，不会替换正在运行的镜像。** 如果拉取的是源码并想从源码构建，请确认当前在 `main` 分支且本地没有未提交改动：
+
+  ```sh
+  git fetch --tags --prune
+  git pull --ff-only origin main
+  git describe --tags --always
+  docker compose up -d --build
+  ```
+
+  如果曾用 `git checkout v0.1.x` 检出固定版本，此时处于 detached HEAD，后续 `git pull` 不会更新；请先 `git switch main` 再拉取，或直接重新克隆。部署后以控制台显示的版本徽标为准。
 - 数据持久化在绑定挂载 `./data` → `/app/data`；删除容器不会丢数据，`docker compose down -v` 也不会删绑定挂载，但请勿手动删除 `./data/routebeacon.db*`。备份时先停服务并连同 `-wal`、`-shm` 文件一起备份。
 - 端口冲突时，把 `docker-compose.yml` 中宿主机侧端口改掉（如 `"18787:8787"`）；如果改了容器侧 `ADMIN_PORT`，需同步修改 healthcheck。
 

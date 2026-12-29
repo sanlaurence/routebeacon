@@ -2,7 +2,7 @@
 
 > **验证状态：待 TrueNAS 实机验证。**
 > 本目录是面向 TrueNAS SCALE 的自定义 App 部署示例与步骤指南，目标版本为 **TrueNAS SCALE 27.0.0**。
-> 项目代码已在本机 Node.js 24 上通过单元与集成测试，公开镜像已发布到 GHCR，但**尚未在 TrueNAS 实机上安装验证**；不同 SCALE 版本的菜单名称、Compose 字段支持与镜像拉取行为可能不同，请以你实际看到的界面为准。
+> 项目代码已在本机 Node.js 24 上通过单元与集成测试，公开镜像已发布到 GHCR 且 `linux/amd64` 镜像已在本机 Docker 通过冒烟验证，但**尚未在 TrueNAS 实机上安装验证**；不同 SCALE 版本的菜单名称、Compose 字段支持与镜像拉取行为可能不同，请以你实际看到的界面为准。
 
 本目录文件：
 
@@ -27,7 +27,7 @@
 - 工作流 [`.github/workflows/docker.yml`](../../.github/workflows/docker.yml) 在 `main` 分支推送、`v*` 标签推送或手动触发时，构建并推送多架构（`linux/amd64`、`linux/arm64`）镜像：
   - `ghcr.io/sanlaurence/routebeacon:latest`
   - `v*` 标签时额外推送版本标签（如 `v0.1.0`、`0.1.0`）以及 `sha-<短提交>` 标签
-- **当前发布状态（2026-12-29）：** Docker image 工作流已成功运行；GHCR 包当前为公开，已有 `latest`、`sha-39d2e8c` 标签，并已通过匿名 registry token 读取到 OCI index（`linux/amd64`、`linux/arm64`）。**尚未在 TrueNAS 实机拉取或启动验证**；如果以后包被改为私有，或拉取报 `401/403/denied`，按下面的方式处理。
+- **当前发布状态（2026-12-29）：** Docker image 工作流已成功运行；GHCR 包当前为公开，已有 `latest`、`sha-39d2e8c`、`sha-b097fae` 标签，并已通过匿名 registry token 读取到 OCI index（`linux/amd64`、`linux/arm64`）。`linux/amd64` 镜像已在 Windows Docker Desktop 实际匿名拉取运行：容器约 5 秒变为 healthy，登录/API、HTTP 与 SOCKS5 转发、重启后数据持久化均验证通过。**尚未在 TrueNAS 实机拉取或启动验证**；如果以后包被改为私有，或拉取报 `401/403/denied`，按下面的方式处理。
 - 当包为**私有**或拉取报 `401/403/denied` 时，任选其一：
   1. **在 TrueNAS 配置 registry 凭据（推荐）**：在 GitHub 生成一个具有 `read:packages` 权限的 Personal Access Token（classic PAT；fine-grained PAT 需授权该仓库/组织包的读取权限），然后在 TrueNAS 的 Apps / Registry 设置中新增 `ghcr.io` 凭据（用户名填 GitHub 用户名，密码填 PAT）。不同 SCALE 版本入口名称可能为 *Registries*、*Manage Registries*、*Registry Credentials* 或位于 Apps 设置/系统设置中，请按实际界面操作。该流程**待实机验证**。
   2. **在 GitHub 把包的可见性改为 Public**（仓库所有者手动操作；不保证符合你的安全要求）。

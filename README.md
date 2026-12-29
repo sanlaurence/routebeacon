@@ -5,7 +5,7 @@
 
 **自托管的出口路由管理 + HTTP/SOCKS5 代理网关。** 一个 Node.js 24 单进程服务，零 npm 依赖；自带 Web 控制台，帮你把多个上游代理（HTTP / SOCKS5）统一成一个可靠的本地出口，并看清流量走了哪条路。
 
-> 当前版本：**v0.1.0**（参见 [CHANGELOG.md](CHANGELOG.md)）。仓库地址 [github.com/sanlaurence/routebeacon](https://github.com/sanlaurence/routebeacon)，公开镜像 `ghcr.io/sanlaurence/routebeacon:latest` 已由 GitHub Actions 构建发布（`linux/amd64`、`linux/arm64`）。
+> 当前版本：**v0.1.1**（参见 [CHANGELOG.md](CHANGELOG.md)）。仓库地址 [github.com/sanlaurence/routebeacon](https://github.com/sanlaurence/routebeacon)，公开镜像 `ghcr.io/sanlaurence/routebeacon:latest` 已由 GitHub Actions 构建发布（`linux/amd64`、`linux/arm64`）。
 
 ---
 
@@ -31,6 +31,7 @@
   - `auto`：在健康的上游中按 `priority`（优先级）或 `lowest_latency`（最低延迟）选择，可按开关回退直连；建连失败自动尝试下一个候选。
   - `manual`：固定在指定出口（可以是某个上游，也可以是直连），不看健康状态、不自动转移。
 - **管理控制台**：总览、代理源、连接明细、客户端、事件日志、系统设置；响应式布局，手机也能查看。
+- **版本一目了然**：登录页、顶栏、侧栏、系统设置及浏览器标签页都会显示当前运行版本；后台轮询原地更新，不闪屏、不打断筛选输入。
 - **可观测性**：探测历史、连接明细（目标、命中出口、状态、字节数、耗时）、客户端聚合、15m / 1h / 6h / 24h 统计、事件日志。
 - **安全基线**：管理员密码 scrypt 哈希、Session Cookie（`HttpOnly`、`SameSite=Strict`）、写操作同源校验、登录失败限流、可选的入站代理鉴权。
 - **持久化**：`node:sqlite` 单文件数据库（WAL）；数据默认在 `./data/routebeacon.db`（容器内 `/app/data`）。
@@ -99,7 +100,7 @@ npm start
 首次启动后终端会打印监听地址、数据目录以及**初始管理员账号与密码**：
 
 ```text
-RouteBeacon v0.1.0
+RouteBeacon v0.1.1
 管理控制台 : http://0.0.0.0:8787
 HTTP 代理  : 0.0.0.0:8080
 SOCKS5 代理: 0.0.0.0:1080
@@ -268,7 +269,7 @@ set HTTPS_PROXY=http://127.0.0.1:8080
 [`.github/workflows/docker.yml`](.github/workflows/docker.yml) 会在推送到 `main`、推送 `v*` 标签或手动触发时，构建并推送 `linux/amd64` 与 `linux/arm64` 镜像到 `ghcr.io/sanlaurence/routebeacon`：
 
 - `main` / 手动触发：`:latest` 与 `:sha-<短提交>`；
-- 推送 `v*` 标签（如 `v0.1.0`）：`:latest`、版本标签（`v0.1.0`）、`0.1.0` 与 `:sha-<短提交>`；
+- 推送 `v*` 标签（如 `v0.1.1`）：`:latest`、版本标签（`v0.1.1`）、`0.1.1` 与 `:sha-<短提交>`；
 - 不会因 PR 触发，也不会推送镜像。
 
 **当前发布状态（2026-12-29）：** `main` 推送的 [CI 运行](https://github.com/sanlaurence/routebeacon/actions/runs/52524580837)与 [Docker image 构建](https://github.com/sanlaurence/routebeacon/actions/runs/52524580840)均已成功；公开 GHCR 包中已有 `latest`、`sha-39d2e8c`、`sha-b097fae` 标签，已用匿名 registry token 验证可读取 OCI index（`linux/amd64`、`linux/arm64`）。

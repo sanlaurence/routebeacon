@@ -2,12 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { Buffer } from 'node:buffer';
+import { readFile } from 'node:fs/promises';
 import { startRouteBeacon } from '../src/index.js';
 import { Store } from '../src/db.js';
 import {
   sleep, waitFor, createTarget, createFakeHttpProxy, createFakeSocksProxy, makeTempDir, removeTempDir,
   proxyRequest, socksConnect, openConnectTunnel, readSocketAll, login, apiClient,
 } from './helpers.js';
+
+const packageVersion = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 function parseRawHttp(raw) {
   const split = raw.indexOf('\r\n\r\n');
@@ -96,7 +99,7 @@ test('RouteBeacon end-to-end: auth, API, HTTP/SOCKS5 proxies, routing, failover,
     assert.equal('proxyPasswordHash' in snap0.data.settings, false);
     assert.equal(snap0.data.route.sourceId, 'direct');
     assert.equal(snap0.data.upstreams.length, 0);
-    assert.equal(snap0.data.info.version, '0.1.0');
+    assert.equal(snap0.data.info.version, packageVersion);
         assert.ok(Array.isArray(snap0.data.info.lanAddresses));
         assert.equal(typeof snap0.data.info.containerized, 'boolean');
     assert.equal((await api('/api/snapshot?window=bogus')).status, 400);

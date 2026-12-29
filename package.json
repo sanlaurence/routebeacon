@@ -1,6 +1,6 @@
 {
   "name": "routebeacon",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Always-on HTTP/SOCKS5 egress gateway with health-aware upstream routing and a self-hosted web console.",

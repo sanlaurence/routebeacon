@@ -41,6 +41,7 @@
   const state = {
     authenticated: false,
     username: '',
+    version: '',
     view: 'overview',
     window: '15m',
     snapshot: null,
@@ -90,6 +91,34 @@
       throw new ApiError(message, response.status, data?.field || '');
     }
     return data;
+  }
+
+  function applyVersion(version) {
+    const clean = String(version ?? '').trim().replace(/^v/i, '');
+    if (!clean) return;
+    state.version = clean;
+    const label = `v${clean}`;
+    for (const selector of ['#version-badge', '#login-version', '#version-label']) {
+      const el = $(selector);
+      if (el) el.textContent = label;
+    }
+    const badge = $('#version-badge');
+    if (badge) badge.title = `当前运行版本：RouteBeacon ${label}`;
+    const loginBadge = $('#login-version');
+    if (loginBadge) loginBadge.title = `当前运行版本：RouteBeacon ${label}`;
+    if (state.authenticated) {
+      const meta = VIEW_META[state.view] || VIEW_META.overview;
+      document.title = `${meta[0]} · RouteBeacon ${label}`;
+    }
+  }
+
+  async function loadVersion() {
+    try {
+      const health = await api('/api/health');
+      applyVersion(health?.version);
+    } catch {
+      // Version display is informational; login should still work if health is briefly unavailable.
+    }
   }
 
   /* ---------------- Formatting ---------------- */
@@ -193,6 +222,93 @@
   }
   function loadFailureMessage(err) {
     return err?.message || '加载失败，请稍后重试';
+  }
+
+  /* ---------------- Live DOM patching ---------------- */
+  // Background polls must never replace the whole view: doing so used to
+  // restart the entry animation and drop focus/hover state every 3 seconds.
+  function fragmentFromHtml(html) {
+    const template = document.createElement('template');
+    template.innerHTML = html.trim();
+    return template.content;
+  }
+  function setMarkup(el, html) {
+    if (el && el.innerHTML !== html) el.innerHTML = html;
+  }
+  function attributesDiffer(current, next) {
+    if (current.attributes.length !== next.attributes.length) return true;
+    for (const attr of next.attributes) {
+      if (current.getAttribute(attr.name) !== attr.value) return true;
+    }
+    return false;
+  }
+  function copyAttributes(target, source) {
+    for (const attr of Array.from(source.attributes)) {
+      if (target.getAttribute(attr.name) !== attr.value) target.setAttribute(attr.name, attr.value);
+    }
+    for (const name of Array.from(target.getAttributeNames())) {
+      if (!source.hasAttribute(name)) target.removeAttribute(name);
+    }
+  }
+  function syncFormControls(current, next) {
+    const currentControls = current.querySelectorAll('input, select, textarea');
+    const nextControls = next.querySelectorAll('input, select, textarea');
+    if (currentControls.length !== nextControls.length) return;
+    currentControls.forEach((control, index) => {
+      const source = nextControls[index];
+      if (control.tagName !== source.tagName) return;
+      if (control instanceof HTMLInputElement && source instanceof HTMLInputElement) {
+        if (control.type === 'checkbox' || control.type === 'radio') {
+          if (control.checked !== source.checked) control.checked = source.checked;
+        } else if (control.type !== 'file' && control.value !== source.value) {
+          control.value = source.value;
+        }
+      } else if (control instanceof HTMLSelectElement && source instanceof HTMLSelectElement) {
+        if (control.value !== source.value) control.value = source.value;
+      } else if (control instanceof HTMLTextAreaElement && source instanceof HTMLTextAreaElement) {
+        if (control.value !== source.value) control.value = source.value;
+      }
+    });
+  }
+  function syncKeyedElement(current, next) {
+    copyAttributes(current, next);
+    if (current.innerHTML !== next.innerHTML) {
+      current.replaceChildren(...next.childNodes);
+    } else {
+      syncFormControls(current, next);
+    }
+  }
+  // Reuse existing children by their data-key so polling adds/updates rows and
+  // cards in place without recreating unchanged nodes.
+  function syncKeyedChildren(container, nextParent) {
+    const nextChildren = Array.from(nextParent.children);
+    const nextKeys = new Set(nextChildren.map((el) => el.getAttribute('data-key')).filter(Boolean));
+    const reusable = new Map();
+    for (const child of Array.from(container.children)) {
+      const key = child.getAttribute('data-key');
+      if (key && nextKeys.has(key) && !reusable.has(key)) {
+        reusable.set(key, child);
+      } else {
+        child.remove();
+      }
+    }
+    for (const node of Array.from(container.childNodes)) {
+      if (node.nodeType !== Node.ELEMENT_NODE) node.remove();
+    }
+    const desired = nextChildren.map((nextChild) => {
+      const key = nextChild.getAttribute('data-key');
+      const existing = key ? reusable.get(key) : null;
+      if (existing) {
+        syncKeyedElement(existing, nextChild);
+        return existing;
+      }
+      return document.importNode(nextChild, true);
+    });
+    desired.forEach((el, index) => {
+      const at = container.children[index] || null;
+      if (at !== el) container.insertBefore(el, at);
+    });
+    while (container.children.length > desired.length) container.lastElementChild.remove();
   }
 
   /* ---------------- Toasts & modal ---------------- */
@@ -371,6 +487,7 @@
       if (!state.authenticated) return;
       state.snapshot = data;
       state.health = 'online';
+      applyVersion(data.info?.version);
       updateLiveChip();
       updateSidebar();
       maybeRenderView();
@@ -395,7 +512,7 @@
   function maybeRenderView() {
     if (!state.authenticated || document.hidden || modalIsOpen()) return;
     if (state.view === 'settings') return;
-    renderView();
+    updateLiveView();
   }
 
   function updateLiveChip() {
@@ -420,8 +537,7 @@
   function updateSidebar() {
     const s = state.snapshot;
     const line = $('#sidebar-route-line');
-    const version = $('#version-label');
-    if (s?.info?.version && version) version.textContent = `v${s.info.version}`;
+    applyVersion(s?.info?.version);
     if (!line) return;
     if (state.health === 'offline') {
       line.textContent = '管理服务连接中断，等待恢复…';
@@ -443,7 +559,7 @@
     const meta = VIEW_META[state.view] || VIEW_META.overview;
     $('#page-title').textContent = meta[0];
     $('#page-subtitle').textContent = meta[1];
-    document.title = `${meta[0]} · RouteBeacon`;
+    document.title = `${meta[0]} · RouteBeacon${state.version ? ` v${state.version}` : ''}`;
   }
 
   function setView(view, options = {}) {
@@ -550,17 +666,19 @@
     return `<div class="card">${emptyState(state.health === 'offline' ? 'alert' : 'radio', title, state.health === 'offline' ? '无法连接管理服务，请检查服务是否正在运行，然后点击刷新重试。' : '正在读取 RouteBeacon 状态，请稍候…', false, state.health === 'offline' ? `<button type="button" class="btn btn-primary" data-action="refresh-now">${ICON('refresh')}<span>重新加载</span></button>` : '')}</div>`;
   }
 
-  function renderView() {
+  function renderView({ animate = true } = {}) {
     const root = $('#view');
     if (!root) return;
     if (!state.authenticated) return;
     const s = state.snapshot;
+    const stageAttr = (ready) => `id="view-stage"${animate ? ' class="view-enter"' : ''} data-view="${state.view}" data-ready="${ready ? '1' : '0'}"`;
     if (!s) {
-      root.innerHTML = `<div class="view-enter">${renderLoadingCard(state.health === 'offline' ? '无法连接管理服务' : '正在加载控制台')}</div>`;
+      root.innerHTML = `<div ${stageAttr(false)}>${renderLoadingCard(state.health === 'offline' ? '无法连接管理服务' : '正在加载控制台')}</div>`;
       updateSidebar();
       return;
     }
     let html = '';
+    let ready = false;
     try {
       switch (state.view) {
         case 'upstreams': html = renderUpstreams(s); break;
@@ -570,15 +688,71 @@
         case 'settings': html = renderSettings(s); break;
         default: html = renderOverview(s);
       }
+      ready = true;
     } catch (err) {
       console.error('RouteBeacon render error', err);
       html = `<div class="card">${emptyState('alert', '页面渲染出现异常', '请刷新页面重试；若问题持续存在，请查看浏览器控制台。', false, `<button type="button" class="btn btn-primary" data-action="refresh-now">${ICON('refresh')}<span>刷新数据</span></button>`)}</div>`;
     }
-    root.innerHTML = `<div class="view-enter">${html}</div>`;
+    root.innerHTML = `<div ${stageAttr(ready)}>${html}</div>`;
     if (state.view === 'connections') renderConnectionsRows();
     if (state.view === 'clients') renderClientsRows();
     if (state.view === 'events') renderEventRows();
     updateNav();
+  }
+
+  function patchOverviewStage(stage) {
+    const next = fragmentFromHtml(renderOverview(state.snapshot));
+    const regions = next.querySelectorAll('[data-live]');
+    if (!regions.length) return false;
+    for (const region of regions) {
+      const current = stage.querySelector(`[data-live="${region.dataset.live}"]`);
+      if (!current) return false;
+      if (attributesDiffer(current, region)) copyAttributes(current, region);
+      if (current.innerHTML !== region.innerHTML) {
+        current.replaceChildren(...region.childNodes);
+      } else {
+        syncFormControls(current, region);
+      }
+    }
+    return true;
+  }
+
+  function patchUpstreamsStage(stage) {
+    const next = fragmentFromHtml(renderUpstreams(state.snapshot));
+    const currentLive = stage.querySelector('#upstreams-live');
+    const nextLive = next.querySelector('#upstreams-live');
+    if (!currentLive || !nextLive) return false;
+    const currentGrid = currentLive.firstElementChild?.classList.contains('upstream-grid') ? currentLive.firstElementChild : null;
+    const nextGrid = nextLive.firstElementChild?.classList.contains('upstream-grid') ? nextLive.firstElementChild : null;
+    if (currentGrid && nextGrid) {
+      copyAttributes(currentGrid, nextGrid);
+      syncKeyedChildren(currentGrid, nextGrid);
+    } else if (currentLive.innerHTML !== nextLive.innerHTML) {
+      currentLive.replaceChildren(...nextLive.childNodes);
+    }
+    return true;
+  }
+
+  // Apply a poll result to the already-rendered view in place. The outer
+  // #view-stage (and its entry animation state) is intentionally left alone.
+  function updateLiveView() {
+    const stage = $('#view-stage');
+    if (!stage || stage.dataset.view !== state.view || stage.dataset.ready !== '1' || !state.snapshot) {
+      renderView({ animate: false });
+      return;
+    }
+    switch (state.view) {
+      case 'overview':
+        if (!patchOverviewStage(stage)) renderView({ animate: false });
+        break;
+      case 'upstreams':
+        if (!patchUpstreamsStage(stage)) renderView({ animate: false });
+        break;
+      case 'connections': renderConnectionsRows(); break;
+      case 'clients': renderClientsRows(); break;
+      case 'events': renderEventRows(); break;
+      default: break;
+    }
   }
 
   function renderOverview(s) {
@@ -606,7 +780,7 @@
 
     const nameMap = sourceNameMap();
     const hero = `
-      <section class="hero-card${isDown ? ' is-down' : ''}">
+      <section class="hero-card${isDown ? ' is-down' : ''}" data-live="hero">
         <div class="hero-top">
           <div>
             <div class="hero-label"><span class="live-dot"></span>当前出口线路</div>
@@ -632,7 +806,7 @@
       </section>`;
 
     const stats = `
-      <div class="stats-grid">
+      <div class="stats-grid" data-live="stats">
         <div class="card stat-card">
           <span class="stat-icon">${ICON('activity')}</span>
           <div class="stat-body"><small>当前活跃连接</small><div class="stat-value">${live.length}<small>条</small></div><div class="stat-note">累计已记录 ${totalConnections} 条连接</div></div>
@@ -653,7 +827,7 @@
 
     const windowTabs = `<div class="window-tabs" role="group" aria-label="统计时间范围">${WINDOWS.map(([key, label]) => `<button type="button" class="window-tab${state.window === key ? ' active' : ''}" data-action="set-window" data-window="${key}">${label}</button>`).join('')}</div>`;
     const chartCard = `
-      <div class="card">
+      <div class="card" data-live="chart">
         <div class="card-head">
           <div><h3 class="card-title">${ICON('activity')}线路可用率趋势</h3><p class="card-sub">按探测样本聚合，最多展示最近 24 小时的运行表现</p></div>
           <div class="card-tools">${windowTabs}</div>
@@ -677,14 +851,14 @@
       </div>`;
     }).join('');
     const trafficCard = `
-      <div class="card">
+      <div class="card" data-live="traffic">
         <div class="card-head compact"><div><h3 class="card-title">${ICON('cloud')}流量分布</h3><p class="card-sub">按出口线路汇总的累计流量</p></div></div>
         ${totalTraffic > 0 ? `<div class="bar-list">${trafficRows}</div>` : emptyState('cloud', '还没有代理流量', '客户端开始通过入口传输数据后，这里会按线路展示流量分布。', true)}
       </div>`;
 
     const recentEvents = (s.events || []).slice(0, 7);
     const eventsCard = `
-      <div class="card">
+      <div class="card" data-live="events">
         <div class="card-head compact">
           <div><h3 class="card-title">${ICON('list')}最近事件</h3><p class="card-sub">路由切换、配置修改与认证动态</p></div>
           <button type="button" class="link-btn" data-action="navigate" data-view="events">全部事件${ICON('chevron')}</button>
@@ -748,7 +922,7 @@
       ? `<div class="endpoint-note">${ICON('lock')}<span>代理入口已启用用户名密码认证，请向管理员索取代理凭据。</span></div>`
       : `<div class="endpoint-note">${ICON('info')}<span>代理入口当前未启用认证，仅建议在可信局域网内使用。</span></div>`;
     const endpointCard = `
-      <div class="card">
+      <div class="card" data-live="endpoint">
         <div class="card-head compact"><div><h3 class="card-title">${ICON('link')}代理接入点</h3><p class="card-sub">同时提供 HTTP 与 SOCKS5 代理协议</p></div></div>
         <div class="endpoint-list">
           <div class="endpoint-row">
@@ -786,7 +960,7 @@
       </div>`;
     }).join('');
     const healthCard = `
-      <div class="card">
+      <div class="card" data-live="health">
         <div class="card-head compact">
           <div><h3 class="card-title">${ICON('shield')}线路健康</h3><p class="card-sub">后台持续探测，决定自动选路结果</p></div>
           <button type="button" class="link-btn" data-action="navigate" data-view="upstreams">管理线路${ICON('chevron')}</button>
@@ -798,7 +972,7 @@
       .concat(upstreams.filter((u) => u.enabled || u.id === settings.manualSourceId).map((u) => `<option value="${esc(u.id)}"${settings.manualSourceId === u.id ? ' selected' : ''}>${esc(u.name)}${u.enabled ? '' : '（已停用）'}</option>`))
       .join('');
     const routingCard = `
-      <div class="card">
+      <div class="card" data-live="routing">
         <div class="card-head compact"><div><h3 class="card-title">${ICON('route')}路由控制</h3><p class="card-sub">修改只影响新建立的连接，已有连接保持原线路</p></div></div>
         <div class="route-controls">
           <div class="mode-switch" role="group" aria-label="路由模式">
@@ -853,7 +1027,7 @@
       </div>
       <div class="upstream-rank-note">${ICON('info')}<span>排序越靠前优先级越高。修改优先级、启用状态或节点参数会触发一次新的健康探测；已经建立的连接不会切到别的线路。</span></div>`;
     if (!upstreams.length) {
-      return `${head}<div class="card">${emptyState('server', '还没有代理源', '添加 HTTP 或 SOCKS5 上游代理，RouteBeacon 会立即检测它是否可用。', false, `<button type="button" class="btn btn-primary" data-action="add-upstream">${ICON('plus')}<span>添加第一个代理源</span></button>`)}</div>`;
+      return `${head}<div id="upstreams-live"><div class="card">${emptyState('server', '还没有代理源', '添加 HTTP 或 SOCKS5 上游代理，RouteBeacon 会立即检测它是否可用。', false, `<button type="button" class="btn btn-primary" data-action="add-upstream">${ICON('plus')}<span>添加第一个代理源</span></button>`)}</div></div>`;
     }
     const cards = upstreams.map((u, index) => {
       const h = healthMap[u.id] || {};
@@ -867,7 +1041,7 @@
       const lastProbe = h.lastProbeAt ? fmtTime(h.lastProbeAt) : '尚未探测';
       const lastOk = h.lastOkAt ? fmtTime(h.lastOkAt) : '—';
       return `
-        <article class="upstream-card${u.enabled ? '' : ' disabled'}${isActive ? ' active-route' : ''}">
+        <article class="upstream-card${u.enabled ? '' : ' disabled'}${isActive ? ' active-route' : ''}" data-key="${esc(u.id)}">
           <div class="up-head">
             <span class="priority-badge" title="优先级 ${index + 1}">P${index + 1}</span>
             <div class="up-title-wrap">
@@ -903,7 +1077,7 @@
           </div>
         </article>`;
     }).join('');
-    return `${head}<div class="upstream-grid">${cards}</div>`;
+    return `${head}<div id="upstreams-live"><div class="upstream-grid">${cards}</div></div>`;
   }
 
   function renderConnections(s) {
@@ -956,17 +1130,18 @@
     if (counter) counter.textContent = `显示 ${rows.length} / ${all.length} 条`;
     wrap.hidden = rows.length === 0;
     if (!rows.length) {
-      empty.innerHTML = all.length
+      if (tbody.childElementCount) tbody.replaceChildren();
+      setMarkup(empty, all.length
         ? emptyState('search', '没有符合条件的连接', '换一个关键词，或放宽协议与状态筛选条件。', true)
-        : emptyState('activity', '暂无连接记录', '当设备通过 HTTP 或 SOCKS5 入口发起连接后，会在这里出现。', true);
+        : emptyState('activity', '暂无连接记录', '当设备通过 HTTP 或 SOCKS5 入口发起连接后，会在这里出现。', true));
       return;
     }
-    empty.innerHTML = '';
-    tbody.innerHTML = rows.map((c) => {
+    setMarkup(empty, '');
+    const rowsHtml = rows.map((c) => {
       const [statusText, statusClass] = statusInfo(c.status);
       const sourceName = nameMap.get(c.sourceId) || c.sourceId || '未知线路';
       const target = c.targetHost ? hostPort(c.targetHost, c.targetPort ?? '') : '—';
-      return `<tr>
+      return `<tr data-key="${esc(c.id)}">
         <td title="${esc(fmtDateTime(c.startedAt))}">${esc(fmtTime(c.startedAt))}</td>
         <td><span class="protocol-tag ${c.protocol === 'socks5' ? 'proto-socks5' : 'proto-http'}">${c.protocol === 'socks5' ? 'SOCKS5' : 'HTTP'}</span></td>
         <td class="mono">${esc(c.clientIp || '—')}</td>
@@ -979,6 +1154,7 @@
         <td>${c.error ? `<span class="error-text" title="${esc(c.error)}">${esc(c.error)}</span>` : '<span class="cell-dim">—</span>'}</td>
       </tr>`;
     }).join('');
+    syncKeyedChildren(tbody, fragmentFromHtml(rowsHtml));
   }
 
   function renderClients(s) {
@@ -1016,13 +1192,14 @@
     if (counter) counter.textContent = `显示 ${rows.length} / ${all.length} 台设备`;
     wrap.hidden = rows.length === 0;
     if (!rows.length) {
-      empty.innerHTML = all.length
+      if (tbody.childElementCount) tbody.replaceChildren();
+      setMarkup(empty, all.length
         ? emptyState('search', '没有匹配的设备', '尝试输入更短的设备名称或 IP 片段。', true)
-        : emptyState('users', '还没有客户端记录', '局域网设备通过代理入口建立连接后，会按来源 IP 自动登记在这里。', true);
+        : emptyState('users', '还没有客户端记录', '局域网设备通过代理入口建立连接后，会按来源 IP 自动登记在这里。', true));
       return;
     }
-    empty.innerHTML = '';
-    tbody.innerHTML = rows.map((c) => {
+    setMarkup(empty, '');
+    const rowsHtml = rows.map((c) => {
       const label = c.label
         ? `<span class="label-name" title="${esc(c.label)}">${esc(c.label)}</span>`
         : '<span class="cell-dim">未命名设备</span>';
@@ -1032,7 +1209,7 @@
         : c.lastProtocol === 'http'
           ? '<span class="protocol-tag proto-http">HTTP</span>'
           : '<span class="cell-dim">—</span>';
-      return `<tr>
+      return `<tr data-key="${esc(c.ip)}">
         <td><span class="client-label">${label}<button type="button" class="mini-icon-btn label-edit" data-action="edit-client" data-ip="${esc(c.ip)}" title="编辑设备名称" aria-label="编辑 ${esc(c.ip)} 的设备名称">${ICON('edit')}</button></span></td>
         <td class="mono cell-strong">${esc(c.ip || '—')}</td>
         <td title="${esc(fmtDateTime(c.firstSeen))}">${esc(fmtTime(c.firstSeen))}</td>
@@ -1044,11 +1221,12 @@
         <td><span class="mono ellipsis" title="${esc(target)}">${esc(target)}</span></td>
       </tr>`;
     }).join('');
+    syncKeyedChildren(tbody, fragmentFromHtml(rowsHtml));
   }
 
   function renderEventItem(event) {
     const [typeLabel, iconName] = eventMeta(event.type);
-    return `<div class="event-item event-full">
+    return `<div class="event-item event-full" data-key="${esc(event.id ?? `${event.ts}-${event.type}`)}">
       <span class="event-type-icon ${esc(event.type || '')}">${ICON(iconName)}</span>
       <div class="event-main">
         <div class="event-message">${esc(event.message || '')}</div>
@@ -1086,16 +1264,16 @@
     const rows = all.filter((event) => state.eventFilter === 'all' || event.type === state.eventFilter);
     if (counter) counter.textContent = `显示 ${rows.length} / ${all.length} 条`;
     if (!rows.length) {
-      list.innerHTML = '';
+      if (list.childElementCount) list.replaceChildren();
       list.hidden = true;
-      empty.innerHTML = all.length
+      setMarkup(empty, all.length
         ? emptyState('search', '没有此类型的事件', '切换事件类型查看其他系统动态。', true)
-        : emptyState('list', '暂无事件', '路由切换、上游故障与配置变更会记录在这里。', true);
+        : emptyState('list', '暂无事件', '路由切换、上游故障与配置变更会记录在这里。', true));
       return;
     }
     list.hidden = false;
-    empty.innerHTML = '';
-    list.innerHTML = rows.map(renderEventItem).join('');
+    setMarkup(empty, '');
+    syncKeyedChildren(list, fragmentFromHtml(rows.map(renderEventItem).join('')));
   }
 
   function renderSettings(s) {
@@ -1186,7 +1364,7 @@
         <div class="card">
           <div class="card-head compact"><div><h3 class="card-title">${ICON('info')}运行信息</h3><p class="card-sub">当前服务实例与数据保存位置</p></div></div>
           <div class="up-detail-grid">
-            <div class="up-detail"><small>服务版本</small><strong>${esc(info.name || 'RouteBeacon')} · v${esc(info.version || '0.1.0')}</strong></div>
+            <div class="up-detail"><small>服务版本</small><strong>${esc(info.name || 'RouteBeacon')} · v${esc(info.version || '0.0.0')}</strong></div>
             <div class="up-detail"><small>启动时间</small><strong>${esc(fmtDateTime(info.startedAt))}</strong></div>
             <div class="up-detail"><small>数据目录</small><strong title="${esc(info.dataDir || '')}">${esc(info.dataDir || '—')}</strong></div>
             <div class="up-detail"><small>管理入口监听</small><strong>${esc(hostPort(info.bindings?.adminHost || '0.0.0.0', info.bindings?.adminPort || '—'))}</strong></div>
@@ -1538,7 +1716,7 @@
         if (!WINDOWS.some(([key]) => key === win) || win === state.window) return;
         state.window = win;
         execute(target, async () => {
-          renderView();
+          renderView({ animate: false });
           await refreshSnapshot(false);
         });
         break;
@@ -1676,7 +1854,7 @@
   async function boot() {
     bindStatic();
     try {
-      const session = await api('/api/auth/session');
+      const [session] = await Promise.all([api('/api/auth/session'), loadVersion()]);
       if (session?.authenticated) {
         state.authenticated = true;
         state.username = session.username || 'admin';

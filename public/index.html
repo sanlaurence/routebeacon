@@ -82,7 +82,10 @@
           <img src="/favicon.svg" alt="" width="38" height="38">
           <div><strong>RouteBeacon</strong><span>出口路由控制台</span></div>
         </div>
-        <h2>欢迎回来</h2>
+        <div class="login-card-heading">
+          <h2>欢迎回来</h2>
+          <span id="login-version" class="version-badge" title="当前运行的 RouteBeacon 版本">v—</span>
+        </div>
         <p class="muted">使用管理员账号登录控制台</p>
         <div id="login-error" class="form-error" role="alert" hidden></div>
         <label class="field">
@@ -128,7 +131,7 @@
         <div id="sidebar-route-line" class="sidebar-status-line">正在读取当前出口…</div>
       </div>
       <div class="sidebar-foot">
-        <a id="repo-link" class="sidebar-link" href="https://github.com/sanlaurence/routebeacon" target="_blank" rel="noopener noreferrer"><svg class="icon"><use href="#i-external"/></svg><span>GitHub 仓库</span><small id="version-label">v0.1.0</small></a>
+        <a id="repo-link" class="sidebar-link" href="https://github.com/sanlaurence/routebeacon" target="_blank" rel="noopener noreferrer"><svg class="icon"><use href="#i-external"/></svg><span>GitHub 仓库</span><small id="version-label">v—</small></a>
         <button id="sidebar-logout" type="button" class="sidebar-link sidebar-logout"><svg class="icon"><use href="#i-logout"/></svg><span>退出登录</span></button>
       </div>
     </aside>
@@ -137,8 +140,11 @@
       <header class="topbar">
         <div class="topbar-left">
           <button id="menu-btn" class="icon-btn menu-btn" type="button" aria-label="打开导航"><svg class="icon"><use href="#i-menu"/></svg></button>
-          <div>
-            <h1 id="page-title">总览</h1>
+          <div class="topbar-title">
+            <div class="title-row">
+              <h1 id="page-title">总览</h1>
+              <span id="version-badge" class="version-badge" title="当前运行的 RouteBeacon 版本">v—</span>
+            </div>
             <p id="page-subtitle" class="page-subtitle">出口状态与流量概览</p>
           </div>
         </div>

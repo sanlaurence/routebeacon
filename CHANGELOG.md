@@ -2,6 +2,16 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.1] - 2026-12-29
+
+### 新增
+
+- **当前版本标识**：顶栏与登录页新增版本徽标，浏览器标签标题同步显示版本；侧栏与「系统设置 → 运行信息」继续显示服务版本。
+
+### 修复
+
+- **自动刷新导致整页闪烁**：后台 3 秒轮询改为按区域与行键原地更新，不再重建整个视图、不重播入场动画；连接/客户端搜索框与事件筛选器在刷新期间保持焦点、输入内容和光标位置。
+
 ## [0.1.0] - 2026-12-29
 
 首个版本，面向自托管局域网环境。
@@ -30,3 +40,4 @@
 - 尚未在 TrueNAS SCALE 实机验证；两个架构的镜像均已在 CI 构建并发布为公开 GHCR 包，`linux/amd64` 镜像已在本地 Docker 实际拉取运行并通过健康检查、登录、HTTP/SOCKS5 转发与重启持久化冒烟测试；`linux/arm64` 尚未在 arm64 实机运行。
 
 [0.1.0]: https://github.com/sanlaurence/routebeacon/releases/tag/v0.1.0
+[0.1.1]: https://github.com/sanlaurence/routebeacon/releases/tag/v0.1.1

@@ -2,6 +2,14 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [Unreleased]
+
+### 部署与文档
+
+- **TrueNAS `latest` 拉取修复**：`deploy/truenas/compose.yaml` 的 `routebeacon` 服务增加 `pull_policy: always`，保留 `:latest` 时每次重新部署/重建应用都会重新解析并拉取最新镜像，不再需要手改版本标签；TrueNAS 指南补充默认 `missing` 策略导致旧镜像复用的原因、半自动重新部署步骤与排查项。
+- **可选无人值守自动更新**：新增 `deploy/truenas/compose-auto-update.yaml`，使用固定版本 `ghcr.io/nicholas-fedor/watchtower:1.25.0` sidecar，每 300 秒检查 GHCR，仅自动更新带有启用标签且属于 `routebeacon` scope 的容器；文档明确其挂载 `/var/run/docker.sock` 的高权限风险，且该组合尚未在 TrueNAS 实机验证。
+- 根 README 明确区分三种方式：`:latest` + 显式拉取/重新部署（半自动）、Watchtower（全自动、高权限）、固定版本/`sha-*`（可复现）。
+
 ## [0.1.1] - 2026-12-29
 
 ### 新增

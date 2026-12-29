@@ -1,0 +1,64 @@
+# RouteBeacon — TrueNAS SCALE 自定义 App 示例（自动更新版）
+#
+# ⚠️ 安全提示（使用前务必阅读 deploy/truenas/README.md 第 2、7 节）：
+#   - 本文件额外运行 Watchtower，并把宿主机的 /var/run/docker.sock 挂载给它。
+#     能访问 Docker socket 的容器等同于拥有宿主机 root 级控制能力，请只在可信 NAS 上使用。
+#   - Watchtower 是第三方开源项目，这里固定使用已发布版本 v1.25.0（维护中的 fork）；
+#     它不会被标记为自动更新，请定期自行查看并升级其镜像版本。
+#   - 只更新带有 com.centurylinklabs.watchtower.enable=true 标签的 RouteBeacon 容器；
+#     不要给其他 TrueNAS 托管容器添加该标签。
+#   - 与普通示例一样，尚未在 TrueNAS SCALE 27.0.0 实机验证；界面和 Compose 字段支持可能不同。
+#
+# 使用前请至少替换：
+#   1. ADMIN_PASSWORD：改成你自己的随机长密码（首次启动时用于创建管理员）
+#   2. volumes 中的 /mnt/你的池/apps/routebeacon/data：改成你实际的数据集路径
+services:
+  routebeacon:
+    image: ghcr.io/sanlaurence/routebeacon:latest
+    pull_policy: always
+    restart: unless-stopped
+    labels:
+      # 只有带这两个标签的容器才会被下方 watchtower 自动更新。
+      com.centurylinklabs.watchtower.enable: "true"
+      com.centurylinklabs.watchtower.scope: "routebeacon"
+    # user: "0:0"   # 仅当无法把数据目录授权给 uid 1000 时使用；以 root 运行容器，安全性较低
+    ports:
+      - "8787:8787"   # 管理控制台（HTTP）；不要把此端口直接暴露到公网
+      - "8080:8080"   # HTTP 代理（普通 HTTP 转发 + CONNECT 隧道）
+      - "1080:1080"   # SOCKS5 代理（仅 TCP CONNECT，无 UDP）
+    environment:
+      ADMIN_USERNAME: admin
+      # 首次启动、数据库中还没有管理员时使用；请在安装前替换为强密码（至少 8 位，建议 20 位以上随机字符）。
+      ADMIN_PASSWORD: "CHANGE_ME_BEFORE_FIRST_START"
+      # 管理台是纯 HTTP，保持 false；仅在管理台前面加了 HTTPS 反向代理时才改为 "true"。
+      COOKIE_SECURE: "false"
+      TZ: Asia/Shanghai
+      DATA_DIR: /app/data
+      RETENTION_DAYS: "14"
+    volumes:
+      # 改成 TrueNAS 上的本地 ZFS 数据集路径（不要用 SMB/NFS 共享目录存放 SQLite）。
+      # 示例：/mnt/tank/apps/routebeacon/data:/app/data
+      - /mnt/你的池/apps/routebeacon/data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/health', { signal: AbortSignal.timeout(4000) }).then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+  watchtower:
+    image: ghcr.io/nicholas-fedor/watchtower:1.25.0
+    container_name: routebeacon-watchtower
+    restart: unless-stopped
+    environment:
+      # 只监控标签启用的容器，且限定在 routebeacon scope 内，避免动到其他 App。
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_SCOPE: "routebeacon"
+      # 每 300 秒检查一次 GHCR；只有远端 latest 的 digest 变化时才拉取并重建 routebeacon。
+      WATCHTOWER_POLL_INTERVAL: "300"
+      # 更新成功后清理被替换的旧镜像，避免长期占用磁盘。
+      WATCHTOWER_CLEANUP: "true"
+      TZ: Asia/Shanghai
+    volumes:
+      # 必须访问 Docker API 才能检查、拉取并重建容器；这等同于高权限，详见文件顶部警告。
+      - /var/run/docker.sock:/var/run/docker.sock

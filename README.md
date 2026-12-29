@@ -279,7 +279,7 @@ set HTTPS_PROXY=http://127.0.0.1:8080
 
 已在 Windows Docker Desktop 上实际匿名拉取并运行 `v0.1.1`（`org.opencontainers.image.revision=027645b`）：容器状态为 `healthy`，`/api/health` 与登录后的快照均返回 `version: 0.1.1`，控制台登录页包含版本徽标，HTTP 与 SOCKS5 代理访问 `generate_204` 均返回 `204`。历史 v0.1.0 容器还验证过重启后凭据与连接统计持久化。`linux/arm64` 镜像已由 CI 构建成功，但尚未在 arm64 实机运行；**TrueNAS SCALE 27.0.0 实机部署仍待验证**。
 
-如果以后包被改为私有，`docker compose pull` 会需要先 `docker login ghcr.io`（或 TrueNAS 配置 registry 凭据）；也可以直接用下面的本地构建方式。`latest` 会随 `main` 更新，长期部署建议改用不可变的 `sha-*` 或版本标签。
+如果以后包被改为私有，`docker compose pull` 会需要先 `docker login ghcr.io`（或 TrueNAS 配置 registry 凭据）；也可以直接用下面的本地构建方式。`latest` 会随 `main` 更新；要真正拿到新镜像，必须显式执行 `docker compose pull` 后重建（本仓库的 `docker-compose.yml` 不强制每次拉取）。**TrueNAS 自定义 App 尤其要注意**：其默认拉取策略会让 `latest` 一直复用本地旧镜像，请使用 [`deploy/truenas/compose.yaml`](deploy/truenas/compose.yaml)（已含 `pull_policy: always`）并在升级时重新部署；想完全无人值守可选用 [`deploy/truenas/compose-auto-update.yaml`](deploy/truenas/compose-auto-update.yaml) 的 Watchtower sidecar。需要完全可复现时，再选用不可变的 `sha-*` 或版本标签。
 
 ### 使用 Docker Compose（推荐）
 
@@ -298,7 +298,7 @@ docker compose pull && docker compose up -d
 # docker compose up -d --build
 ```
 
-- `docker-compose.yml` 同时写了 `image: ghcr.io/sanlaurence/routebeacon:latest` 与 `build: .`：`--build` 会本地构建并标记为该镜像名；不指定 `--build` 且本地无镜像时会尝试拉取 GHCR。
+- `docker-compose.yml` 同时写了 `image: ghcr.io/sanlaurence/routebeacon:latest` 与 `build: .`：`--build` 会本地构建并标记为该镜像名；不指定 `--build` 且本地无镜像时会尝试拉取 GHCR。升级时必须先 `docker compose pull` 再 `docker compose up -d`（或重新执行 `up -d --build`）；只 `restart` 不会拉取新镜像。TrueNAS 的 YAML 示例另有 `pull_policy: always` 与自动更新选项，见 [TrueNAS 指南](deploy/truenas/README.md)。
 - `.env` 中 `ADMIN_PASSWORD` 为空或未设置时 Compose 会直接报错（避免意外用弱/默认密码启动）；`ADMIN_USERNAME` 默认 `admin`，`RETENTION_DAYS` 默认 `14`，`COOKIE_SECURE` 默认 `false`，`TZ` 固定为 `Asia/Shanghai`。
 - 启动后访问 `http://127.0.0.1:8787`；其他设备用 `http://NAS_IP:8787`。代理端口为宿主机 `8080`、`1080`。
 - 检查状态：`docker compose ps`（应显示 healthy）、`curl http://127.0.0.1:8787/api/health`、`docker compose logs -f routebeacon`（首次启动生成随机密码时只在此日志里出现一次）。

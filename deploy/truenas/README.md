@@ -6,7 +6,8 @@
 
 本目录文件：
 
-- [`compose.yaml`](./compose.yaml)：可直接粘贴到 TrueNAS「Install via YAML / Custom App」的 Compose 示例（需要先替换占位符）。
+- [`compose.yaml`](./compose.yaml)：可直接粘贴到 TrueNAS「Install via YAML / Custom App」的 Compose 示例（需要先替换占位符）；已设置 `pull_policy: always`，使用 `latest` 时每次重新部署都会拉取最新镜像。
+- [`compose-auto-update.yaml`](./compose-auto-update.yaml)：可选的无人值守自动更新示例，额外运行 Watchtower sidecar 并挂载 Docker socket。**有高权限安全取舍，使用前请读完第 2、7 节。**
 
 ---
 
@@ -32,7 +33,10 @@
   1. **在 TrueNAS 配置 registry 凭据（推荐）**：在 GitHub 生成一个具有 `read:packages` 权限的 Personal Access Token（classic PAT；fine-grained PAT 需授权该仓库/组织包的读取权限），然后在 TrueNAS 的 Apps / Registry 设置中新增 `ghcr.io` 凭据（用户名填 GitHub 用户名，密码填 PAT）。不同 SCALE 版本入口名称可能为 *Registries*、*Manage Registries*、*Registry Credentials* 或位于 Apps 设置/系统设置中，请按实际界面操作。该流程**待实机验证**。
   2. **在 GitHub 把包的可见性改为 Public**（仓库所有者手动操作；不保证符合你的安全要求）。
   3. **改用自己构建的镜像**：在具备 Docker 的构建机上执行 `docker build -t <你的仓库>/routebeacon:<tag> .` 并推送到你自己的私有 Registry，然后把 `compose.yaml` 中的 `image:` 改成该地址（并在 TrueNAS 配置对应 Registry 凭据）；或把镜像导入 TrueNAS 的本地镜像列表后再把 `image:` 改为本地标签（导入方式随版本而异，待实机验证）。
-- `latest` 会随 `main` 分支每次推送移动；需要可复现部署时，把 `image:` 固定为已验证的版本或不可变标签，例如 `:v0.1.1` 或 `:sha-027645b`。
+- **`latest` 不是自动更新器，默认拉取策略才是旧版本一直运行的根因。** `latest` 只是一个会移动的标签：GHCR 上的 `latest` 已更新，不代表 NAS 会重新下载。Docker Compose 的默认 `pull_policy` 是 `missing`，TrueNAS 自定义 App 的表单默认也是“仅本地不存在时才拉取”；当 NAS 本地已有旧的 `latest` 镜像时，即使应用重建/重启，也可能继续复用旧镜像。无需每次改 YAML 里的版本号，正确做法是让 `latest` 真正被重新拉取：
+  - **半自动（推荐、示例默认）**：本目录 `compose.yaml` 已在 `services.routebeacon` 下加入 `pull_policy: always`。保留 `image: ghcr.io/sanlaurence/routebeacon:latest` 不动；以后有新版本时，在 TrueNAS 应用界面执行**重新部署/重建应用**（不同版本可能显示为 *Redeploy*、*Update*、*Edit → Save/Deploy* 等）。Compose 每次部署前都会向 GHCR 解析 `latest` 的 digest，有变化就拉取并重建。**只点“启动/重启”旧容器通常不会重新拉取**，必须触发重新部署/重建。该行为已在本机 Docker Compose 验证，TrueNAS 27 的界面按钮名称待实机确认。
+  - **全自动（可选、高风险）**：使用 [`compose-auto-update.yaml`](./compose-auto-update.yaml)，额外运行 Watchtower sidecar。它每 300 秒检查一次 GHCR，发现 `latest` 的 digest 变化后自动拉取并重建 `routebeacon` 容器，无需进入 TrueNAS 界面。代价是必须把 `/var/run/docker.sock` 挂载给 Watchtower 容器，等同于给它宿主机 root 级 Docker 控制能力，且引入一个第三方镜像（示例固定为维护中的 fork `ghcr.io/nicholas-fedor/watchtower:1.25.0`）。示例仅给 `routebeacon` 打了启用标签并限定 scope，不会自动更新其他 TrueNAS App。**若不能接受这个权限边界，就用上面的半自动方案。** Watchtower 自身不会自动更新，请定期手动提升其镜像版本；该组合尚未在 TrueNAS 27.0.0 实机验证。
+  - **可复现（按需）**：如果某个环境要求版本完全可控、不接受自动漂移，再把 `image:` 固定为已验证的版本或不可变标签，例如 `:v0.1.1` 或 `:sha-027645b`；这不作为日常更新的前提。
 
 ---
 
@@ -74,7 +78,8 @@
 | --- | --- |
 | Application Name | `routebeacon` |
 | Image Repository | `ghcr.io/sanlaurence/routebeacon` |
-| Image Tag | `latest`（或固定版本标签） |
+| Image Tag | `latest`（持续更新）或固定版本标签（按需可复现） |
+| Image Pull Policy | **`Always`**（必须；否则 `latest` 会继续使用本地旧镜像，对应 YAML 的 `pull_policy: always`） |
 | Container Ports | `8787` → 宿主 `8787` TCP；`8080` → 宿主 `8080` TCP；`1080` → 宿主 `1080` TCP |
 | Storage（Host Path → Mount Path） | `/mnt/tank/apps/routebeacon/data` → `/app/data`（读写） |
 | Environment Variables | `ADMIN_USERNAME=admin`、`ADMIN_PASSWORD=<你的强密码>`、`COOKIE_SECURE=false`、`TZ=Asia/Shanghai`、`DATA_DIR=/app/data`、`RETENTION_DAYS=14` |
@@ -130,11 +135,13 @@ curl --socks5-hostname NAS_IP:1080 https://api.ipify.org
 ## 7. 升级
 
 1. 先按第 8 节备份数据目录（或创建 ZFS 快照）。
-2. 使用固定版本标签时：在 TrueNAS 应用界面修改镜像标签/重新部署应用（入口可能为 *Edit*、*Update*、*Redeploy* 或重新安装；具体随版本不同）；使用 `latest` 时：在应用界面执行更新/重新部署，或通过 SSH 拉取新镜像后重启应用（若你的 TrueNAS 环境开放了 Docker CLI；不保证各版本可用）。**待实机验证。**
-3. 数据保存在宿主数据集 `/mnt/tank/apps/routebeacon/data`，重新部署/升级应用不会删除它；仍建议升级前备份。
-4. 若新版本启动失败，可回退到之前的镜像标签，并用升级前的备份恢复数据目录。
+2. 使用本目录示例的 `latest` + `pull_policy: always` 时，**无需修改 YAML 中的镜像标签**：在 TrueNAS 应用界面执行**重新部署/重建应用**（入口可能为 *Redeploy*、*Update*、*Edit → Save/Deploy* 或重新安装；具体随版本不同）。Compose 会解析 GHCR 上最新的 `latest` digest，有更新就拉取并重建；仅停止后再启动旧容器通常不会触发重新拉取。**TrueNAS 界面入口与字段支持待实机验证；本机 Docker Compose 已验证 `pull_policy: always` 的拉取/重建行为。**
+3. 如果你希望**完全无人值守**，改用 [`compose-auto-update.yaml`](./compose-auto-update.yaml)（替换其中的密码与数据目录），并阅读第 2 节的 Docker socket 安全提示：Watchtower 每 300 秒检查一次，自动更新 `routebeacon` 容器。首次加入该 sidecar 需要重新部署一次应用；此后新镜像推送后最多约 5 分钟自动生效。可在 TrueNAS 应用日志中查看 `routebeacon-watchtower` 容器的检查/更新记录。
+4. 如果使用固定版本标签（例如为可复现性主动选择 `:v0.1.1`），才需要自行把 `image:` 改成新版本标签并重新部署。
+5. 数据保存在宿主数据集 `/mnt/tank/apps/routebeacon/data`，重新部署/升级应用不会删除它；仍建议升级前备份。
+6. 若新版本启动失败，可以暂时把 `image:` 固定回之前的版本标签（例如 `:v0.1.1`）并用升级前的备份恢复数据目录；排查完成后再决定是否恢复 `latest` + `pull_policy: always`。
 
-> **别混淆两类升级：** 在 TrueNAS 上通过 GHCR 镜像部署时，`git pull` 只更新源码目录，并不会更新正在运行的容器；必须在 TrueNAS 应用界面重新拉取/重新部署镜像（或固定使用新版本标签，例如 `ghcr.io/sanlaurence/routebeacon:v0.1.1`）。升级后打开控制台，登录页或顶栏显示 **v0.1.1** 才算生效。若只是本地源码 clone 没更新，请在仓库目录运行 `git switch main`、`git fetch --tags --prune`、`git pull --ff-only origin main`，再用 `git log -1 --oneline` 确认；从固定标签检出（detached HEAD）时 `git pull` 不会跟随 `main`。
+> **别混淆两类升级：** 在 TrueNAS 上通过 GHCR 镜像部署时，`git pull` 只更新源码目录，并不会更新正在运行的容器。使用 `latest` 时不要靠改标签，而是要保证 YAML 中有 `pull_policy: always` 并执行重新部署/重建，或者启用上文的自动更新 sidecar；升级后打开控制台，登录页、顶栏和系统设置都会显示当前版本号（v0.1.1 起），以页面显示为准。若只是本地源码 clone 没更新，请在仓库目录运行 `git switch main`、`git fetch --tags --prune`、`git pull --ff-only origin main`，再用 `git log -1 --oneline` 确认；从固定标签检出（detached HEAD）时 `git pull` 不会跟随 `main`。
 
 ---
 
@@ -160,6 +167,7 @@ curl --socks5-hostname NAS_IP:1080 https://api.ipify.org
 | 现象 | 排查方向 |
 | --- | --- |
 | 拉取镜像失败：`denied` / `unauthorized` / `401` / `403` / `manifest unknown` | 先确认 [Docker image 工作流](https://github.com/sanlaurence/routebeacon/actions/workflows/docker.yml)成功、标签拼写正确；若 GHCR 包已改为私有，请按第 2 节配置 TrueNAS registry 凭据，或改用可访问的镜像地址。 |
+| 使用 `latest`，GHCR 已更新但 TrueNAS 仍显示旧版本 | 1）检查 `services.routebeacon` 下确实有 `pull_policy: always`（YAML 缩进正确）；2）执行**重新部署/重建应用**，而不是仅停止/启动旧容器；3）确认 `image:` 指向 `ghcr.io/sanlaurence/routebeacon:latest`；4）用控制台登录页/顶栏/系统设置里的版本号确认，而不只看容器启动时间；5）若使用 `compose-auto-update.yaml`，查看 `routebeacon-watchtower` 日志，确认 `WATCHTOWER_LABEL_ENABLE`、scope 标签与 Docker socket 挂载均生效。 |
 | 应用反复重启；日志出现 `SQLITE_CANTOPEN`、`unable to open database file`、`EACCES`、`permission denied` | 数据目录对容器用户不可写。执行 `sudo chown -R 1000:1000 /mnt/tank/apps/routebeacon/data`；若启用了 ACL 需额外授权；或临时在 YAML 中加入 `user: "0:0"`。确认挂载路径拼写正确且数据集不是只读。 |
 | 启动报错 `EADDRINUSE` / 应用无法启动 | 宿主机端口被占用。在 TrueNAS Shell 用 `ss -tlnp \| grep -E ':(8787\|8080\|1080)\b'` 检查；改 `compose.yaml` 中端口映射冒号左侧（如 `"18787:8787"`），访问时用新宿主端口。只改宿主侧端口无需改 healthcheck。 |
 | 应用健康状态异常/一直 starting | 查看应用事件与容器日志。若修改过 `ADMIN_PORT` 或让应用只监听非默认地址，容器内 healthcheck 仍访问 `http://127.0.0.1:8787/api/health`，会一直失败；此时请同步修改/删除 `healthcheck`，并确认端口映射右侧同步变化。 |

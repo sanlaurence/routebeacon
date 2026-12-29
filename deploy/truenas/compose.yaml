@@ -6,12 +6,16 @@
 # 注意：
 #   - 镜像 ghcr.io/sanlaurence/routebeacon:latest 由仓库的 GitHub Actions 构建推送；
 #     若包为私有或镜像尚不可用，请参考 README 配置 registry 凭据或改用本地构建的镜像。
+#   - pull_policy: always 保证每次重新部署/重建应用时都会向 GHCR 检查并拉取最新的 latest；
+#     只修改标签版本号不是升级前提。若需要无人值守的自动更新，请阅读 README 第 2、7 节并使用
+#     compose-auto-update.yaml（会挂载 Docker socket，安全取舍见文档）。
 #   - 容器默认以非 root 的 node 用户（uid/gid 1000）运行，数据目录需对 uid 1000 可写；
 #     也可以在 service 下取消注释 user: "0:0" 以 root 运行（安全性较低）。
 #   - 状态：尚未在 TrueNAS 实机验证；不同 SCALE 版本的界面和 Compose 字段支持可能不同。
 services:
   routebeacon:
     image: ghcr.io/sanlaurence/routebeacon:latest
+    pull_policy: always
     restart: unless-stopped
     # user: "0:0"   # 仅当无法把数据目录授权给 uid 1000 时使用；以 root 运行容器，安全性较低
     ports:

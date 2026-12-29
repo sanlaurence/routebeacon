@@ -27,6 +27,6 @@
 - 明文 `ws://` WebSocket Upgrade 不支持（`wss://` 经 CONNECT 正常）。
 - 管理台与代理协议均不加密；无内置 HTTPS/访问控制（除入站代理鉴权）；仅面向可信局域网。
 - 上游代理密码在 SQLite 中明文存储；无命令行重置管理员密码工具。
-- 未在 TrueNAS 实机验证；GHCR 镜像与仓库需由所有者创建并首次运行工作流后才会产生。
+- 尚未在 TrueNAS SCALE 实机验证；`linux/amd64` 与 `linux/arm64` 镜像已在 CI 中构建并发布为公开 GHCR 包，但尚未在本机用 Docker 实际拉取运行。
 
 [0.1.0]: https://github.com/sanlaurence/routebeacon/releases/tag/v0.1.0

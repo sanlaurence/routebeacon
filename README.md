@@ -1,8 +1,11 @@
 # RouteBeacon
 
+[![CI](https://github.com/sanlaurence/routebeacon/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sanlaurence/routebeacon/actions/workflows/ci.yml)
+[![Docker image](https://github.com/sanlaurence/routebeacon/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/sanlaurence/routebeacon/actions/workflows/docker.yml)
+
 **自托管的出口路由管理 + HTTP/SOCKS5 代理网关。** 一个 Node.js 24 单进程服务，零 npm 依赖；自带 Web 控制台，帮你把多个上游代理（HTTP / SOCKS5）统一成一个可靠的本地出口，并看清流量走了哪条路。
 
-> 当前版本：**v0.1.0**（参见 [CHANGELOG.md](CHANGELOG.md)）。仓库地址 [github.com/sanlaurence/routebeacon](https://github.com/sanlaurence/routebeacon)，容器镜像 `ghcr.io/sanlaurence/routebeacon` 由 GitHub Actions 从本仓库构建发布；若镜像尚不可拉取，可先按「Docker 与 Compose」本地构建。
+> 当前版本：**v0.1.0**（参见 [CHANGELOG.md](CHANGELOG.md)）。仓库地址 [github.com/sanlaurence/routebeacon](https://github.com/sanlaurence/routebeacon)，公开镜像 `ghcr.io/sanlaurence/routebeacon:latest` 已由 GitHub Actions 构建发布（`linux/amd64`、`linux/arm64`）。
 
 ---
 
@@ -268,7 +271,9 @@ set HTTPS_PROXY=http://127.0.0.1:8080
 - 推送 `v*` 标签（如 `v0.1.0`）：`:latest`、版本标签（`v0.1.0`）、`0.1.0` 与 `:sha-<短提交>`；
 - 不会因 PR 触发，也不会推送镜像。
 
-**镜像只有在仓库创建、工作流实际成功运行后才会存在。** 在此之前 `docker compose pull` 会失败，请用下面的本地构建方式。GHCR 包是否公开取决于 GitHub 仓库/包设置，本仓库不会自动将其设为公开；私有包需要先 `docker login ghcr.io`（或 TrueNAS 配置 registry 凭据）。
+**当前发布状态（2026-12-29）：** 首次 `main` 推送的 [CI 运行](https://github.com/sanlaurence/routebeacon/actions/runs/52523471226)与 [Docker image 构建](https://github.com/sanlaurence/routebeacon/actions/runs/52523471246)均已成功；公开 GHCR 包中已有 `latest`、`sha-39d2e8c` 标签，已用匿名 registry token 验证可读取 OCI index（`linux/amd64`、`linux/arm64`）。**尚未在本机实际拉取运行该镜像，TrueNAS 实机部署也仍待验证。**
+
+如果以后包被改为私有，`docker compose pull` 会需要先 `docker login ghcr.io`（或 TrueNAS 配置 registry 凭据）；也可以直接用下面的本地构建方式。`latest` 会随 `main` 更新，长期部署建议改用不可变的 `sha-*` 或版本标签。
 
 ### 使用 Docker Compose（推荐）
 
@@ -280,10 +285,11 @@ cp .env.example .env
 # 2) 准备数据目录（Linux 主机需让容器内 uid 1000 可写；Docker Desktop 通常无需）
 mkdir -p data && sudo chown -R 1000:1000 data
 
-# 3) 启动
-docker compose up -d --build     # 本地构建镜像并后台启动（首次或改代码后）
-# 或：镜像已发布/已拉取后
-# docker compose pull && docker compose up -d
+# 3) 启动（使用已发布的 GHCR 镜像）
+docker compose pull && docker compose up -d
+
+# 或者本地构建（首次或改代码后；无需先 pull）
+# docker compose up -d --build
 ```
 
 - `docker-compose.yml` 同时写了 `image: ghcr.io/sanlaurence/routebeacon:latest` 与 `build: .`：`--build` 会本地构建并标记为该镜像名；不指定 `--build` 且本地无镜像时会尝试拉取 GHCR。

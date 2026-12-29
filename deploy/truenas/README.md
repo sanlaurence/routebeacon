@@ -2,7 +2,7 @@
 
 > **验证状态：待 TrueNAS 实机验证。**
 > 本目录是面向 TrueNAS SCALE 的自定义 App 部署示例与步骤指南，目标版本为 **TrueNAS SCALE 27.0.0**。
-> 项目代码已在本机 Node.js 24 上通过单元与集成测试，但**尚未在 TrueNAS 实机上安装验证**；不同 SCALE 版本的菜单名称、Compose 字段支持与镜像拉取行为可能不同，请以你实际看到的界面为准。
+> 项目代码已在本机 Node.js 24 上通过单元与集成测试，公开镜像已发布到 GHCR，但**尚未在 TrueNAS 实机上安装验证**；不同 SCALE 版本的菜单名称、Compose 字段支持与镜像拉取行为可能不同，请以你实际看到的界面为准。
 
 本目录文件：
 
@@ -27,13 +27,12 @@
 - 工作流 [`.github/workflows/docker.yml`](../../.github/workflows/docker.yml) 在 `main` 分支推送、`v*` 标签推送或手动触发时，构建并推送多架构（`linux/amd64`、`linux/arm64`）镜像：
   - `ghcr.io/sanlaurence/routebeacon:latest`
   - `v*` 标签时额外推送版本标签（如 `v0.1.0`、`0.1.0`）以及 `sha-<短提交>` 标签
-- **镜像只有在仓库创建、工作流实际运行成功后才会出现。** 在它被实际发布之前，从 TrueNAS 拉取会失败（`manifest unknown` / `denied` / `unauthorized` 等）。本指南不承诺镜像已经上线。
-- **GHCR 包不保证是公开的。** 包创建后的可见性取决于 GitHub 仓库/组织与包的设置（默认可能为私有）。工作流不会自动把包设为公开。
+- **当前发布状态（2026-12-29）：** Docker image 工作流已成功运行；GHCR 包当前为公开，已有 `latest`、`sha-39d2e8c` 标签，并已通过匿名 registry token 读取到 OCI index（`linux/amd64`、`linux/arm64`）。**尚未在 TrueNAS 实机拉取或启动验证**；如果以后包被改为私有，或拉取报 `401/403/denied`，按下面的方式处理。
 - 当包为**私有**或拉取报 `401/403/denied` 时，任选其一：
   1. **在 TrueNAS 配置 registry 凭据（推荐）**：在 GitHub 生成一个具有 `read:packages` 权限的 Personal Access Token（classic PAT；fine-grained PAT 需授权该仓库/组织包的读取权限），然后在 TrueNAS 的 Apps / Registry 设置中新增 `ghcr.io` 凭据（用户名填 GitHub 用户名，密码填 PAT）。不同 SCALE 版本入口名称可能为 *Registries*、*Manage Registries*、*Registry Credentials* 或位于 Apps 设置/系统设置中，请按实际界面操作。该流程**待实机验证**。
   2. **在 GitHub 把包的可见性改为 Public**（仓库所有者手动操作；不保证符合你的安全要求）。
   3. **改用自己构建的镜像**：在具备 Docker 的构建机上执行 `docker build -t <你的仓库>/routebeacon:<tag> .` 并推送到你自己的私有 Registry，然后把 `compose.yaml` 中的 `image:` 改成该地址（并在 TrueNAS 配置对应 Registry 凭据）；或把镜像导入 TrueNAS 的本地镜像列表后再把 `image:` 改为本地标签（导入方式随版本而异，待实机验证）。
-- `latest` 会随 `main` 分支每次推送移动；需要可复现部署时，在镜像发布后把 `image:` 固定为版本标签（如 `:0.1.0` 或 `:v0.1.0`）或 `:sha-xxxxxxx`。
+- `latest` 会随 `main` 分支每次推送移动；需要可复现部署时，把 `image:` 固定为不可变标签，例如当前已验证可匿名读取的 `:sha-39d2e8c`（或以后的版本标签）。
 
 ---
 
@@ -158,7 +157,7 @@ curl --socks5-hostname NAS_IP:1080 https://api.ipify.org
 
 | 现象 | 排查方向 |
 | --- | --- |
-| 拉取镜像失败：`denied` / `unauthorized` / `401` / `403` / `manifest unknown` | 镜像尚未由 GitHub Actions 发布，或 GHCR 包为私有。先确认仓库工作流已成功运行；私有包请按第 2 节配置 TrueNAS registry 凭据，或改用可访问的镜像地址。 |
+| 拉取镜像失败：`denied` / `unauthorized` / `401` / `403` / `manifest unknown` | 先确认 [Docker image 工作流](https://github.com/sanlaurence/routebeacon/actions/workflows/docker.yml)成功、标签拼写正确；若 GHCR 包已改为私有，请按第 2 节配置 TrueNAS registry 凭据，或改用可访问的镜像地址。 |
 | 应用反复重启；日志出现 `SQLITE_CANTOPEN`、`unable to open database file`、`EACCES`、`permission denied` | 数据目录对容器用户不可写。执行 `sudo chown -R 1000:1000 /mnt/tank/apps/routebeacon/data`；若启用了 ACL 需额外授权；或临时在 YAML 中加入 `user: "0:0"`。确认挂载路径拼写正确且数据集不是只读。 |
 | 启动报错 `EADDRINUSE` / 应用无法启动 | 宿主机端口被占用。在 TrueNAS Shell 用 `ss -tlnp \| grep -E ':(8787\|8080\|1080)\b'` 检查；改 `compose.yaml` 中端口映射冒号左侧（如 `"18787:8787"`），访问时用新宿主端口。只改宿主侧端口无需改 healthcheck。 |
 | 应用健康状态异常/一直 starting | 查看应用事件与容器日志。若修改过 `ADMIN_PORT` 或让应用只监听非默认地址，容器内 healthcheck 仍访问 `http://127.0.0.1:8787/api/health`，会一直失败；此时请同步修改/删除 `healthcheck`，并确认端口映射右侧同步变化。 |

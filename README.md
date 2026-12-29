@@ -272,9 +272,9 @@ set HTTPS_PROXY=http://127.0.0.1:8080
 - 推送 `v*` 标签（如 `v0.1.1`）：`:latest`、版本标签（`v0.1.1`）、`0.1.1` 与 `:sha-<短提交>`；
 - 不会因 PR 触发，也不会推送镜像。
 
-**当前发布状态（2026-12-29）：** `main` 推送的 [CI 运行](https://github.com/sanlaurence/routebeacon/actions/runs/52524580837)与 [Docker image 构建](https://github.com/sanlaurence/routebeacon/actions/runs/52524580840)均已成功；公开 GHCR 包中已有 `latest`、`sha-39d2e8c`、`sha-b097fae` 标签，已用匿名 registry token 验证可读取 OCI index（`linux/amd64`、`linux/arm64`）。
+**当前发布状态（2026-12-29）：** v0.1.1 的 [CI（main）](https://github.com/sanlaurence/routebeacon/actions/runs/52541081529)、[CI（v0.1.1）](https://github.com/sanlaurence/routebeacon/actions/runs/52541092473)、[Docker image（main）](https://github.com/sanlaurence/routebeacon/actions/runs/52541081582) 与 [Docker image（v0.1.1）](https://github.com/sanlaurence/routebeacon/actions/runs/52541092355) 均已成功；公开 GHCR 包中已有 `v0.1.1`、`0.1.1`、`latest`、`sha-027645b` 以及旧版本 `sha-*` 标签，并通过匿名 registry token 验证可读取 OCI index（`linux/amd64`、`linux/arm64`）。
 
-已在 Windows Docker Desktop 上实际匿名拉取并运行 `latest`（镜像标签 `org.opencontainers.image.revision=b097fae`）：以 `--restart unless-stopped` 映射 `8787/8080/1080` 后约 5 秒变为 `healthy`；验证了管理员登录与 API、控制台首页、真实 HTTP 与 SOCKS5 代理转发，以及容器重启后凭据和连接统计仍保留。`linux/arm64` 镜像已由 CI 构建成功，但尚未在 arm64 实机运行；**TrueNAS SCALE 27.0.0 实机部署仍待验证**。
+已在 Windows Docker Desktop 上实际匿名拉取并运行 `v0.1.1`（`org.opencontainers.image.revision=027645b`）：容器状态为 `healthy`，`/api/health` 与登录后的快照均返回 `version: 0.1.1`，控制台登录页包含版本徽标，HTTP 与 SOCKS5 代理访问 `generate_204` 均返回 `204`。历史 v0.1.0 容器还验证过重启后凭据与连接统计持久化。`linux/arm64` 镜像已由 CI 构建成功，但尚未在 arm64 实机运行；**TrueNAS SCALE 27.0.0 实机部署仍待验证**。
 
 如果以后包被改为私有，`docker compose pull` 会需要先 `docker login ghcr.io`（或 TrueNAS 配置 registry 凭据）；也可以直接用下面的本地构建方式。`latest` 会随 `main` 更新，长期部署建议改用不可变的 `sha-*` 或版本标签。
 
